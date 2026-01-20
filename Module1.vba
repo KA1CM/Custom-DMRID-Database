@@ -64,7 +64,8 @@ Sub DMRID()
     Set ws = ThisWorkbook.Sheets("user")
     
     '2026-01-18 RadioID.net change the structure of their user.csv Column D is Fname, and E is Surname. We only need column C NAME
-    Columns("D:E").Delete
+    '2026-01-20 RadioID.net change the database back to FName, LName, City, Stage, Country again, so we need to delete column D
+    Columns("D:D").Delete
     
     'remove nonsense data
     Columns("C:F").Select
