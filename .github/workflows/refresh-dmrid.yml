@@ -1,0 +1,42 @@
+name: Refresh DMR ID database
+
+on:
+  schedule:
+    - cron: '23 13 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-dmrid
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download RadioID database and convert to OpenGD77 CSV
+        env:
+          RADIOID_CONTACT_EMAIL: ${{ vars.RADIOID_CONTACT_EMAIL }}
+        run: |
+          input="$RUNNER_TEMP/radioid-source.csv"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            --user-agent "Custom-DMRID-Database (${RADIOID_CONTACT_EMAIL:-https://github.com/KA1CM/Custom-DMRID-Database})" \
+            --output "$input" https://radioid.net/static/user.csv
+          python3 convert_dmrid.py "$input" user.csv
+
+      - name: Commit refreshed CSV
+        run: |
+          git add -- user.csv
+          if git diff --cached --quiet -- user.csv; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Refresh OpenGD77 user.csv' -- user.csv
+          git push origin HEAD:main
