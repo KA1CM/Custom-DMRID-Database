@@ -2,7 +2,8 @@ name: Refresh DMR ID database
 
 on:
   schedule:
-    - cron: '23 13 1 * *'
+    - cron: '45 3 1 * *'
+      timezone: 'America/New_York'
   workflow_dispatch:
 
 permissions:
