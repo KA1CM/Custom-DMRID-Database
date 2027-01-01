@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '45 3 1 * *'
       timezone: 'America/New_York'
+    # Catch up if GitHub delays or drops the primary trigger.
+    - cron: '17 15 1-3 * *'
   workflow_dispatch:
 
 permissions:
@@ -20,8 +22,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Check whether this month is already refreshed
+        id: month
+        run: |
+          month=$(TZ=America/New_York date +%Y-%m)
+          echo "value=$month" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == schedule && -f .github/dmrid-refresh-month &&
+                $(cat .github/dmrid-refresh-month) == "$month" ]]; then
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            echo "The database was already refreshed for $month."
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Download RadioID database and convert to OpenGD77 CSV
+        if: steps.month.outputs.needed == 'true'
         env:
           RADIOID_CONTACT_EMAIL: ${{ vars.RADIOID_CONTACT_EMAIL }}
         run: |
@@ -32,12 +50,16 @@ jobs:
           python3 convert_dmrid.py "$input" user.csv
 
       - name: Commit refreshed CSV
+        if: steps.month.outputs.needed == 'true'
+        env:
+          REFRESH_MONTH: ${{ steps.month.outputs.value }}
         run: |
-          git add -- user.csv
-          if git diff --cached --quiet -- user.csv; then
+          printf '%s\n' "$REFRESH_MONTH" > .github/dmrid-refresh-month
+          git add -- user.csv .github/dmrid-refresh-month
+          if git diff --cached --quiet; then
             exit 0
           fi
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'Refresh OpenGD77 user.csv' -- user.csv
+            commit -m 'Refresh OpenGD77 user.csv' -- user.csv .github/dmrid-refresh-month
           git push origin HEAD:main
